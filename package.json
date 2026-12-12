@@ -1,0 +1,8 @@
+{
+  "name": "website-maps",
+  "private": true,
+  "type": "module",
+  "description": "Takes the still pictures of the West TN Weather website maps",
+  "scripts": { "shoot": "node render.mjs" },
+  "dependencies": { "playwright": "1.49.1" }
+}
