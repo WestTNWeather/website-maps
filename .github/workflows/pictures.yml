@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,7 +38,7 @@ jobs:
         run: node render.mjs
         env:
           GROUP: fast
-          SHARD: ${{ matrix.shard }}/4
+          SHARD: ${{ matrix.shard }}/2
       - uses: actions/upload-artifact@v4
         with:
           name: shots-fast-${{ matrix.shard }}
@@ -82,6 +82,9 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     permissions:
       contents: write
       pages: write
@@ -98,21 +101,12 @@ jobs:
           path: out
       - name: Put the pictures together
         run: node publish.mjs
-      - name: Preview copy (temporary, while the job is being set up)
-        run: |
-          cd out
-          git init -q -b preview
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A && git commit -qm "Map pictures preview"
-          git remote add origin "$(git -C .. remote get-url origin)"
-          git -c "http.extraheader=$(git -C .. config --get http.https://github.com/.extraheader)" push -f origin preview
-          rm -rf .git
       - uses: actions/upload-pages-artifact@v3
         with:
           path: out
           retention-days: 1
       - uses: actions/deploy-pages@v4
+        id: deployment
       - name: Keep the schedule alive
         # GitHub switches off a schedule in a repository with no changes for 60 days
         run: |
