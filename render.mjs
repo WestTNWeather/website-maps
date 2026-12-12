@@ -1,16 +1,19 @@
-// Takes a still picture of every map on westtnweather.com and writes them to OUT_DIR,
-// with index.json (the list the website reads) and index.html (a page to look them over).
-// The maps are built by the live site itself, so a site update needs no change here.
+// Takes still pictures of the maps on westtnweather.com and writes them to OUT_DIR, with a shots-*.json report.
+// publish.mjs then puts the pictures from every runner together. The maps are built by the live site itself,
+// so a site update needs no change here.
+//   GROUP=fast  West TN maps and boards (every run)      GROUP=slow  regional / national / local-severe maps (hourly)
+//   SHARD=i/n   this runner takes every n-th map, starting at i
 import { chromium } from 'playwright';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
 const SITE = process.env.SITE_URL || 'https://westtnweather.com/';
 const OUT = process.env.OUT_DIR || 'out';
-const WORKERS = +(process.env.WORKERS || 4);
+const GROUP = process.env.GROUP || 'all';
+const [SH_I, SH_N] = (process.env.SHARD || '0/1').split('/').map(Number);
+const WORKERS = +(process.env.WORKERS || (GROUP === 'slow' ? 2 : 3));
 const ONLY = (process.env.KEYS || '').split(/[ ,]+/).filter(Boolean);
-const MIN_OK = +(process.env.MIN_OK || 0.5);          // publish only if at least this share of maps came out
-const BUDGET = +(process.env.BUDGET_MS || 9 * 60e3);  // stop starting new maps after this long
+const BUDGET = +(process.env.BUDGET_MS || 7 * 60e3);  // stop starting new maps after this long
 const W = 1280, H = 720;
 const T0 = Date.now();
 const log = (...a) => console.log(((Date.now() - T0) / 1000).toFixed(1).padStart(6), ...a);
@@ -49,7 +52,7 @@ async function listKeys(page) {
 // ready when the map's own downloads have gone quiet (West TN maps and boards),
 // or when a regional / national map has taken its own still picture
 async function waitReady(frame, k) {
-  const t0 = Date.now(), max = isGL(k) ? 100e3 : 45e3;
+  const t0 = Date.now(), max = isGL(k) ? 150e3 : 45e3;
   let last = -1, same = 0;
   for (;;) {
     await sleep(800);
@@ -109,12 +112,12 @@ await fs.mkdir(OUT, { recursive: true });
 let first = await openSite(ctx);
 let keys = await listKeys(first);
 const titles = await first.evaluate(ks => Object.fromEntries(ks.map(k => [k, WTWC_MAPS.titles[k]])), keys);
+const siteKeys = [...keys].sort();
+keys = siteKeys.filter(k => GROUP === 'all' || (GROUP === 'slow') === isGL(k)).filter((k, i) => i % SH_N === SH_I);
 if (ONLY.length) keys = keys.filter(k => ONLY.includes(k));
-// West TN maps first: they are the ones that cannot hold a picture of their own
-keys.sort((a, b) => (isW(b) - isW(a)) || a.localeCompare(b));
-log('site open,', keys.length, 'maps');
+log('site open,', siteKeys.length, 'maps on the site,', keys.length, 'for this runner');
 
-const queue = [...keys], res = {};
+const queue = [...keys], res = {}, tries = {};
 async function worker(i, page) {
   for (;;) {
     const k = queue.shift(); if (!k) break;
@@ -122,13 +125,14 @@ async function worker(i, page) {
     const t = Date.now();
     try {
       if (!page || page.isClosed()) page = await openSite(ctx);
-      res[k] = await Promise.race([shoot(page, k), sleep(130e3).then(() => ({ ok: false, why: 'timed out' }))]);
+      res[k] = await Promise.race([shoot(page, k), sleep(190e3).then(() => ({ ok: false, why: 'timed out' }))]);
       if (res[k].why === 'timed out') { await page.close().catch(() => {}); page = null; }
     } catch (e) {
       res[k] = { ok: false, why: String(e.message || e).split('\n')[0].slice(0, 160) };
       await page?.close().catch(() => {}); page = null;
     }
     log(res[k].ok ? 'ok  ' : 'FAIL', k.padEnd(18), ((Date.now() - t) / 1000).toFixed(1) + 's', res[k].ok ? (res[k].late ? '(waited the full time) ' : '') + Math.round(res[k].bytes / 1024) + ' KB' : res[k].why);
+    if (!res[k].ok && !tries[k] && res[k].why !== 'out of time') { tries[k] = 1; queue.push(k); }   // one more go at the end
   }
   await page?.close().catch(() => {});
 }
@@ -136,12 +140,5 @@ await Promise.all(Array.from({ length: Math.min(WORKERS, keys.length) }, (_, i) 
 await browser.close();
 
 const good = keys.filter(k => res[k]?.ok), bad = keys.filter(k => !res[k]?.ok);
-const t = Date.now();
-await fs.writeFile(path.join(OUT, 'index.json'), JSON.stringify({ t, w: W, h: H, maps: good }));
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-await fs.writeFile(path.join(OUT, 'index.html'), `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>West TN Weather map pictures</title>
-<style>body{font:15px system-ui,sans-serif;margin:16px;background:#0b1a33;color:#fff}h1{font-size:20px}p{color:#c9d6f0}.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}figure{margin:0}img{width:100%;aspect-ratio:16/9;border-radius:8px;display:block;background:#000}figcaption{font-weight:700;margin:0 0 4px}</style>
-<h1>West TN Weather map pictures</h1><p>Taken ${new Date(t).toLocaleString('en-US', { timeZone: 'America/Chicago', dateStyle: 'medium', timeStyle: 'short' })} Central. ${good.length} of ${keys.length} maps.${bad.length ? ' Not taken this time: ' + esc(bad.map(k => titles[k] || k).join(', ')) + '.' : ''}</p>
-<div class="g">${good.map(k => `<figure><figcaption>${esc(titles[k] || k)}</figcaption><img loading="lazy" src="${k}.jpg?v=${t}" alt=""></figure>`).join('')}</div></html>`);
+await fs.writeFile(path.join(OUT, `shots-${GROUP}-${SH_I}.json`), JSON.stringify({ t: Date.now(), group: GROUP, siteKeys, titles, tried: keys, good, why: Object.fromEntries(bad.map(k => [k, res[k]?.why || ''])) }));
 log('done:', good.length, 'ok,', bad.length, 'failed', bad.length ? '(' + bad.map(k => k + ': ' + res[k]?.why).join('; ') + ')' : '');
-if (!keys.length || good.length / keys.length < MIN_OK) { console.error('Too few maps came out; not publishing this run.'); process.exit(1); }
