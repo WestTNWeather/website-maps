@@ -28,16 +28,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # the runner's own Google Chrome is used, so no browser is downloaded
       - run: npm install --no-audit --no-fund
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-1.49.1-chromium
-      - run: npx playwright install --with-deps chromium
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
       - name: Take the pictures
         run: node render.mjs
         env:
           GROUP: fast
+          CHROME_CHANNEL: chrome
           SHARD: ${{ matrix.shard }}/2
       - uses: actions/upload-artifact@v4
         with:
@@ -60,16 +59,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # the runner's own Google Chrome is used, so no browser is downloaded
       - run: npm install --no-audit --no-fund
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-1.49.1-chromium
-      - run: npx playwright install --with-deps chromium
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
       - name: Take the pictures
         run: node render.mjs
         env:
           GROUP: slow
+          CHROME_CHANNEL: chrome
           SHARD: ${{ matrix.shard }}/4
       - uses: actions/upload-artifact@v4
         with:
