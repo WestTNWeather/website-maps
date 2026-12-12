@@ -150,3 +150,4 @@ await browser.close();
 const good = keys.filter(k => res[k]?.ok), bad = keys.filter(k => !res[k]?.ok);
 await fs.writeFile(path.join(OUT, `shots-${GROUP}-${SH_I}.json`), JSON.stringify({ t: Date.now(), group: GROUP, siteKeys, titles, tried: keys, good, why: Object.fromEntries(bad.map(k => [k, res[k]?.why || ''])) }));
 log('done:', good.length, 'ok,', bad.length, 'failed', bad.length ? '(' + bad.map(k => k + ': ' + res[k]?.why).join('; ') + ')' : '');
+process.exit(0);   // do not wait on the per-map time limits still counting down
