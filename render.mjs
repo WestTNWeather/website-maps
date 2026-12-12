@@ -72,7 +72,7 @@ async function waitReady(frame, k) {
       if (isGL(k)) { if (s.snapped) { await sleep(400); return { ok: true }; } }
       else {
         same = s.n === last ? same + 1 : 0; last = s.n;
-        if (s.done && (s.stage || !isW(k)) && age > 6000 && same >= 4 && s.quiet && !s.wait) return { ok: true };
+        if (s.done && (s.stage || !isW(k)) && age > (isW(k) ? 6000 : 9000) && same >= 4 && s.quiet && !s.wait) return { ok: true };
       }
     }
     if (age > max) return isGL(k) ? { ok: false, why: 'map never finished drawing' } : { ok: true, late: true };
@@ -95,7 +95,7 @@ async function shoot(page, k) {
     await frame.evaluate(() => { try { (0, eval)("(function(){try{var id=CUR&&CUR.id,l=LOOPS[id];if(!l)return;var ok=l.o.frames.filter(function(x){return x.L.good()});if(!ok.length)return;l.stop();var p=/^(fc|future)/.test(id)?ok[0]:ok[ok.length-1];l.o.frames.forEach(function(x){x.L.el.style.opacity=x===p?1:0});if(l.o.onFrame)l.o.onFrame(p)}catch(e){}})()"); } catch (e) {} }).catch(() => {});
     await sleep(250);
   }
-  const buf = await page.screenshot({ type: 'jpeg', quality: 84, clip: { x: 0, y: 0, width: W, height: H }, animations: 'disabled', caret: 'hide' });
+  const buf = await page.screenshot({ type: 'jpeg', quality: 84, clip: { x: 0, y: 0, width: W, height: H }, animations: 'disabled', caret: 'hide', timeout: 90e3 });
   await page.evaluate(() => { const f = document.getElementById('__shot'); if (f) { f.src = 'about:blank'; f.remove(); } });
   if (buf.length < 12000) return { ok: false, why: 'blank picture' };
   await fs.writeFile(path.join(OUT, k + '.jpg'), buf);
@@ -104,9 +104,17 @@ async function shoot(page, k) {
 
 const browser = await chromium.launch({
   channel: process.env.CHROME_CHANNEL || undefined,
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl', '--disable-dev-shm-usage'],
+  // regional / national maps are WebGL: drawn in software. The West TN maps are plain canvas and are quicker without it.
+  args: GROUP === 'fast' ? ['--disable-gpu', '--disable-dev-shm-usage']
+    : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl', '--disable-dev-shm-usage'],
 });
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+// every page and map frame counts its data downloads still under way (the site does the same for West TN maps)
+await ctx.addInitScript(() => {
+  if (typeof window.__wp === 'number' || !window.fetch) return;
+  window.__wp = 0; window.__wl = Date.now(); const F = window.fetch;
+  window.fetch = function () { window.__wp++; const d = () => { window.__wp--; window.__wl = Date.now(); }; let p; try { p = F.apply(this, arguments); } catch (e) { d(); throw e; } p.then(d, d); return p; };
+});
 await fs.mkdir(OUT, { recursive: true });
 
 let first = await openSite(ctx);
