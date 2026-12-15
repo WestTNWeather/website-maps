@@ -1,10 +1,10 @@
 name: Map pictures
 # Opens each map on westtnweather.com, takes its picture, and publishes the pictures with GitHub Pages.
-# West TN maps and boards: every 15 minutes. Regional, national and local-severe maps: once an hour.
+# West TN maps and boards: every 15 minutes. Regional, national and local-severe maps: every 2 hours.
 on:
   schedule:
     - cron: '7,22,37 * * * *'
-    - cron: '52 * * * *'
+    - cron: '52 */2 * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -82,7 +82,7 @@ jobs:
     timeout-minutes: 8
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment3.outputs.page_url || steps.deployment2.outputs.page_url || steps.deployment.outputs.page_url }}
     permissions:
       contents: write
       pages: write
@@ -103,8 +103,23 @@ jobs:
         with:
           path: out
           retention-days: 1
+      # GitHub sometimes answers "No artifacts named github-pages" for a file it just stored; trying again works.
       - uses: actions/deploy-pages@v4
         id: deployment
+        continue-on-error: true
+      - name: Wait before trying the deploy again
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 25
+      - uses: actions/deploy-pages@v4
+        id: deployment2
+        if: steps.deployment.outcome == 'failure'
+        continue-on-error: true
+      - name: Wait before the last try
+        if: steps.deployment.outcome == 'failure' && steps.deployment2.outcome == 'failure'
+        run: sleep 45
+      - uses: actions/deploy-pages@v4
+        id: deployment3
+        if: steps.deployment.outcome == 'failure' && steps.deployment2.outcome == 'failure'
       - name: Keep the schedule alive
         # GitHub switches off a schedule in a repository with no changes for 60 days
         run: |

@@ -8,7 +8,7 @@ const OUT = process.env.OUT_DIR || 'out';
 const LIVE = process.env.PAGES_URL || 'https://westtnweather.github.io/website-maps/';
 const W = 1280, H = 720, now = Date.now();
 const isGL = k => /^[gnl]_/.test(k);
-const keepFor = k => (isGL(k) ? 200 : 50) * 60e3;   // regional / national maps are retaken hourly, the rest every 15 minutes
+const keepFor = k => (isGL(k) ? 330 : 50) * 60e3;   // regional / national maps are retaken every 2 hours, the rest every 15 minutes
 
 const reports = [];
 for (const f of await fs.readdir(OUT)) if (/^shots-.*\.json$/.test(f)) { reports.push(JSON.parse(await fs.readFile(path.join(OUT, f), 'utf8'))); await fs.rm(path.join(OUT, f)); }
