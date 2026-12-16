@@ -1,6 +1,6 @@
 name: Map pictures
 # Opens each map on westtnweather.com, takes its picture, and publishes the pictures with GitHub Pages.
-# West TN maps and boards: every 15 minutes. Regional, national and local-severe maps: every 2 hours.
+# West TN maps and boards, regional radar and regional temperatures: every 15 minutes. Regional, national and local-severe maps: every 2 hours.
 on:
   schedule:
     - cron: '7,22,37 * * * *'
@@ -44,6 +44,32 @@ jobs:
           name: shots-fast-${{ matrix.shard }}
           path: out
           retention-days: 1
+  mid:
+    name: Regional radar and temperatures
+    runs-on: ubuntu-latest
+    timeout-minutes: 11
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+      - name: Take the pictures
+        run: node render.mjs
+        env:
+          GROUP: mid
+          ALL: ${{ github.event_name != 'schedule' && '1' || '0' }}
+          CHROME_CHANNEL: chrome
+          SHARD: 0/1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots-mid-0
+          path: out
+          retention-days: 1
   slow:
     name: Regional and national maps
     if: github.event.schedule != '7,22,37 * * * *'
@@ -78,7 +104,7 @@ jobs:
           retention-days: 1
   publish:
     name: Publish
-    needs: [fast, slow]
+    needs: [fast, mid, slow]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 8

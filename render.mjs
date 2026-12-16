@@ -1,7 +1,7 @@
 // Takes still pictures of the maps on westtnweather.com and writes them to OUT_DIR, with a shots-*.json report.
 // publish.mjs then puts the pictures from every runner together. The maps are built by the live site itself,
 // so a site update needs no change here.
-//   GROUP=fast  West TN maps and boards (every run)      GROUP=slow  regional / national / local-severe maps (hourly)
+//   GROUP=fast  West TN maps and boards (every run)      GROUP=mid  regional radar and temperatures (every run)   GROUP=slow  other regional / national / local-severe maps (every 2 hours)
 //   SHARD=i/n   this runner takes every n-th map, starting at i
 import { chromium } from 'playwright';
 import fs from 'node:fs/promises';
@@ -11,7 +11,7 @@ const SITE = process.env.SITE_URL || 'https://westtnweather.com/';
 const OUT = process.env.OUT_DIR || 'out';
 const GROUP = process.env.GROUP || 'all';
 const [SH_I, SH_N] = (process.env.SHARD || '0/1').split('/').map(Number);
-const WORKERS = +(process.env.WORKERS || (GROUP === 'slow' ? 2 : 3));
+const WORKERS = +(process.env.WORKERS || (GROUP === 'slow' || GROUP === 'mid' ? 2 : 3));
 const ONLY = (process.env.KEYS || '').split(/[ ,]+/).filter(Boolean);
 const BUDGET = +(process.env.BUDGET_MS || 7 * 60e3);  // stop starting new maps after this long
 const W = 1280, H = 720;
@@ -121,7 +121,10 @@ let first = await openSite(ctx);
 let keys = await listKeys(first);
 const titles = await first.evaluate(ks => Object.fromEntries(ks.map(k => [k, WTWC_MAPS.titles[k]])), keys);
 const siteKeys = [...keys].sort();
-keys = siteKeys.filter(k => GROUP === 'all' || (GROUP === 'slow') === isGL(k)).filter((k, i) => i % SH_N === SH_I);
+// regional radar and regional temperature maps are WebGL but change every few minutes, so they get their own 15-minute group
+const isMid = k => /^g_(radar|temperatures|feelslike|tempchange)$/.test(k);
+const groupOf = k => isMid(k) ? 'mid' : isGL(k) ? 'slow' : 'fast';
+keys = siteKeys.filter(k => GROUP === 'all' || groupOf(k) === GROUP).filter((k, i) => i % SH_N === SH_I);
 if (ONLY.length) keys = keys.filter(k => ONLY.includes(k));
 // Maps that only change on a known day are retaken only then (a push or manual run takes all of them).
 //   drought maps: the Drought Monitor comes out Thursday, so they are retaken Wednesday and Thursday (Central time)
