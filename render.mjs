@@ -138,7 +138,9 @@ if (process.env.ALL !== '1') {
   const monthEnd = dom === dim || dom === 1;
   const droughtDay = dow === 3 || dow === 4, outlookDay = thirdThu || dayAfterThirdThu || monthEnd;
   const isDrought = k => /drought/i.test(k), isMonthly = k => /^[wnlg]_(temp|precip)(30|90)$/.test(k);
-  keys = keys.filter(k => (!isDrought(k) || droughtDay) && (!isMonthly(k) || outlookDay));
+  // 6-10 and 8-14 day outlooks: CPC issues them daily between 3 and 4 PM Eastern (2 to 3 PM Central), so retake them after 3:30 PM Central
+  const isShort = k => /^[wnlg]_(temp|precip)(610|814)$/.test(k), afterIssue = d.getHours() * 60 + d.getMinutes() >= 15 * 60 + 30;
+  keys = keys.filter(k => (!isDrought(k) || droughtDay) && (!isMonthly(k) || outlookDay) && (!isShort(k) || afterIssue));
 }
 log('site open,', siteKeys.length, 'maps on the site,', keys.length, 'for this runner');
 
