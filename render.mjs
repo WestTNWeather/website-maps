@@ -123,6 +123,20 @@ const titles = await first.evaluate(ks => Object.fromEntries(ks.map(k => [k, WTW
 const siteKeys = [...keys].sort();
 keys = siteKeys.filter(k => GROUP === 'all' || (GROUP === 'slow') === isGL(k)).filter((k, i) => i % SH_N === SH_I);
 if (ONLY.length) keys = keys.filter(k => ONLY.includes(k));
+// Maps that only change on a known day are retaken only then (a push or manual run takes all of them).
+//   drought maps: the Drought Monitor comes out Thursday, so they are retaken Wednesday and Thursday (Central time)
+//   monthly outlooks (30-day, 3-month, temperature and precipitation): CPC issues them on the third Thursday
+//   and on the last day of the month, so they are retaken that day and the day after
+if (process.env.ALL !== '1') {
+  const ct = new Date(Date.now()).toLocaleString('en-US', { timeZone: 'America/Chicago' });
+  const d = new Date(ct), dow = d.getDay(), dom = d.getDate();
+  const dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  const thirdThu = dow === 4 && dom >= 15 && dom <= 21, dayAfterThirdThu = dow === 5 && dom >= 16 && dom <= 22;
+  const monthEnd = dom === dim || dom === 1;
+  const droughtDay = dow === 3 || dow === 4, outlookDay = thirdThu || dayAfterThirdThu || monthEnd;
+  const isDrought = k => /drought/i.test(k), isMonthly = k => /^[wnlg]_(temp|precip)(30|90)$/.test(k);
+  keys = keys.filter(k => (!isDrought(k) || droughtDay) && (!isMonthly(k) || outlookDay));
+}
 log('site open,', siteKeys.length, 'maps on the site,', keys.length, 'for this runner');
 
 const queue = [...keys], res = {}, tries = {};

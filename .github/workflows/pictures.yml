@@ -36,6 +36,7 @@ jobs:
         run: node render.mjs
         env:
           GROUP: fast
+          ALL: ${{ github.event_name != 'schedule' && '1' || '0' }}
           CHROME_CHANNEL: chrome
           SHARD: ${{ matrix.shard }}/2
       - uses: actions/upload-artifact@v4
@@ -67,6 +68,7 @@ jobs:
         run: node render.mjs
         env:
           GROUP: slow
+          ALL: ${{ github.event_name != 'schedule' && '1' || '0' }}
           CHROME_CHANNEL: chrome
           SHARD: ${{ matrix.shard }}/4
       - uses: actions/upload-artifact@v4
